@@ -16,24 +16,34 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '17'
 
       - name: Extract Android source
         run: |
           mkdir -p app-source
-          unzip -o InstagramLivePIP-source.zip -d app-source
+          unzip -o app-source/InstagramLivePIP-source-v0.2.1.zip -d app-source/project
 
-      - name: Show project files
+      - name: Locate Gradle project
+        id: locate
         run: |
-          find app-source -maxdepth 3 -type f | head -80
+          SETTINGS=$(find app-source/project -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+          if [ -z "$SETTINGS" ]; then
+            echo "Gradle settings file not found."
+            find app-source/project -maxdepth 5 -type f
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Gradle project found at: $PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
 
       - name: Build debug APK
-        working-directory: app-source
+        working-directory: ${{ steps.locate.outputs.project_dir }}
         run: gradle assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: InstagramLivePIP-debug-apk
-          path: app-source/app/build/outputs/apk/debug/*.apk
+          path: app-source/project/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
