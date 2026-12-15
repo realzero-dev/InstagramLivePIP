@@ -1,4 +1,3 @@
-
 name: Build Instagram Live PIP APK
 
 on:
@@ -37,7 +36,7 @@ jobs:
       - name: Locate Gradle project
         id: locate
         run: |
-          SETTINGS=$(find project -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+          SETTINGS=$(find project -type f \\( -name settings.gradle -o -name settings.gradle.kts \\) | head -n 1)
           if [ -z "$SETTINGS" ]; then
             echo "Gradle settings file not found."
             find project -maxdepth 5 -type f
@@ -51,9 +50,21 @@ jobs:
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: gradle assembleDebug
 
+      - name: Package Android source for maintenance
+        run: |
+          cd "${{ steps.locate.outputs.project_dir }}"
+          zip -qr "$GITHUB_WORKSPACE/InstagramLivePIP-android-source.zip" . -x '**/.gradle/**' '**/build/**'
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: InstagramLivePIP-debug-apk
           path: project/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload Android source
+        uses: actions/upload-artifact@v4
+        with:
+          name: InstagramLivePIP-android-source
+          path: InstagramLivePIP-android-source.zip
           if-no-files-found: error
