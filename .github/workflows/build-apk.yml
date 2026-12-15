@@ -46,6 +46,97 @@ jobs:
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
           echo "Project directory: $PROJECT_DIR"
 
+      - name: Add manual PIP and mute controls
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/example/instagramlivepip/MainActivity.kt")
+          s = p.read_text()
+          s = s.replace("""        val reload = Button(this).apply {
+              text = "새로고침"
+              setOnClickListener { web.reload(); beginLoading() }
+          }
+          header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+          header.addView(home)
+          header.addView(reload)
+  """, """        val reload = Button(this).apply {
+              text = "새로고침"
+              setOnClickListener { web.reload(); beginLoading() }
+          }
+          val muteButton = Button(this).apply {
+              text = "음소거"
+              setOnClickListener { toggleMute(this) }
+          }
+          val pipButton = Button(this).apply {
+              text = "PIP"
+              setOnClickListener { enterPipManually() }
+          }
+          header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+          header.addView(home)
+          header.addView(reload)
+          header.addView(muteButton)
+          header.addView(pipButton)
+  """)
+          s = s.replace("""                if(a==='toggle' && v){ if(v.paused) v.play(); else v.pause(); return; }
+                if(a==='mute' && v){ v.muted=!v.muted; return; }
+  """, """                if(a==='toggle' && v){ if(v.paused) v.play(); else v.pause(); return true; }
+                if(a==='mute' && v){ v.muted=!v.muted; return v.muted; }
+  """)
+          anchor = """        web.evaluateJavascript(js, null)
+          }
+
+          private fun checkVideoPlaying() {
+  """
+          addition = """        web.evaluateJavascript(js, null)
+          }
+
+          private fun toggleMute(button: Button) {
+              web.evaluateJavascript("window.__igPipAction ? window.__igPipAction('mute') : null") { result ->
+                  if (result == "true") {
+                      muted = true
+                      button.text = "음소거 해제"
+                      showStatus("영상 소리를 끔")
+                  } else if (result == "false") {
+                      muted = false
+                      button.text = "음소거"
+                      showStatus("영상 소리를 켬")
+                  } else {
+                      Toast.makeText(this, "먼저 Instagram 영상을 재생해 주세요.", Toast.LENGTH_SHORT).show()
+                  }
+              }
+          }
+
+          private fun enterPipManually() {
+              if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                  Toast.makeText(this, "이 기기는 PIP를 지원하지 않습니다.", Toast.LENGTH_LONG).show()
+                  return
+              }
+              web.evaluateJavascript("window.__igPipHasVideo ? window.__igPipHasVideo() : false") { result ->
+                  if (result == "true") {
+                      videoDetected = true
+                      try {
+                          enterPictureInPictureMode(buildPipParams())
+                      } catch (_: Exception) {
+                          Toast.makeText(this, "PIP 실행에 실패했습니다.", Toast.LENGTH_LONG).show()
+                      }
+                  } else {
+                      Toast.makeText(this, "PIP로 전환하려면 Instagram 영상을 먼저 재생해 주세요.", Toast.LENGTH_LONG).show()
+                  }
+              }
+          }
+
+          private fun checkVideoPlaying() {
+  """
+          if anchor not in s:
+              raise SystemExit("Could not find insertion point in MainActivity.kt")
+          s = s.replace(anchor, addition, 1)
+          if "private fun enterPipManually()" not in s:
+              raise SystemExit("PIP patch did not apply")
+          p.write_text(s)
+          print("Manual PIP and mute controls added.")
+          PY
+
       - name: Build debug APK
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: gradle assembleDebug
