@@ -127,6 +127,46 @@ jobs:
           print("PIP and mute controls ready.")
           PY
 
+      - name: Fix header layout for narrow screens
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/example/instagramlivepip/MainActivity.kt")
+          s = p.read_text(encoding="utf-8")
+          s = s.replace("""            orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                      setPadding(12, 8, 12, 8)
+                      setBackgroundColor(Color.rgb(250, 250, 250))
+          """, """            orientation = LinearLayout.VERTICAL
+                      gravity = Gravity.CENTER_VERTICAL
+                      setPadding(8, 6, 8, 6)
+                      setBackgroundColor(Color.rgb(250, 250, 250))
+          """, 1)
+          old = """        header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+                  header.addView(home)
+                  header.addView(reload)
+                  header.addView(muteButton)
+                  header.addView(pipButton)
+          """
+          new = """        header.addView(title)
+                  val controls = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                  }
+                  controls.addView(home, LinearLayout.LayoutParams(0, -2, 1f))
+                  controls.addView(reload, LinearLayout.LayoutParams(0, -2, 1f))
+                  controls.addView(muteButton, LinearLayout.LayoutParams(0, -2, 1f))
+                  controls.addView(pipButton, LinearLayout.LayoutParams(0, -2, 1f))
+                  header.addView(controls, LinearLayout.LayoutParams(-1, -2))
+          """
+          if old not in s:
+              raise SystemExit("Expected header button layout not found")
+          s = s.replace(old, new, 1)
+          p.write_text(s, encoding="utf-8")
+          print("Header layout changed to two rows.")
+          PY
+
       - name: Build debug APK
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: gradle assembleDebug
