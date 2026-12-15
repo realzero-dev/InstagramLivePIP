@@ -18,24 +18,34 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Extract update package
+        run: |
+          mkdir -p package
+          unzip -o InstagramLivePIP-source.zip -d package
+
       - name: Extract Android source
         run: |
-          mkdir -p app-source
-          unzip -o app-source/InstagramLivePIP-source-v0.2.1.zip -d app-source/project
+          SOURCE_ZIP=$(find package -type f -name 'InstagramLivePIP-source-v0.2.1.zip' | head -n 1)
+          if [ -z "$SOURCE_ZIP" ]; then
+            echo "Android source ZIP not found."
+            find package -type f
+            exit 1
+          fi
+          mkdir -p project
+          unzip -o "$SOURCE_ZIP" -d project
 
       - name: Locate Gradle project
         id: locate
         run: |
-          SETTINGS=$(find app-source/project -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+          SETTINGS=$(find project -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
           if [ -z "$SETTINGS" ]; then
             echo "Gradle settings file not found."
-            find app-source/project -maxdepth 5 -type f
+            find project -maxdepth 5 -type f
             exit 1
           fi
           PROJECT_DIR=$(dirname "$SETTINGS")
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Gradle project found at: $PROJECT_DIR"
-          ls -la "$PROJECT_DIR"
+          echo "Project directory: $PROJECT_DIR"
 
       - name: Build debug APK
         working-directory: ${{ steps.locate.outputs.project_dir }}
@@ -45,5 +55,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: InstagramLivePIP-debug-apk
-          path: app-source/project/**/build/outputs/apk/debug/*.apk
+          path: project/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
